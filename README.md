@@ -1,24 +1,28 @@
 # Restaurant Feedback Analysis
 
-This CMSC176 project will use TF-IDF and logistic regression to identify aspects and predict their sentiment in English restaurant review sentences. The [project proposal](CMSC176_Restaurant_Feedback_Proposal_MAMS-ACSA.docx) describes the model, evaluation, and planned Streamlit interface.
+This CMSC176 project uses TF-IDF and logistic regression to identify aspects and predict their sentiment in English restaurant review sentences. The [project proposal](CMSC176_Restaurant_Feedback_Proposal_MAMS-ACSA.docx) describes the model and evaluation plan. The [poster source](poster/poster.tex) contains the course template and example figures.
 
-## Benchmark
+## Train on MAMS-ACSA
 
-The proposed benchmark is **MAMS-ACSA**, with 3,149 training, 400 validation, and 400 test sentences. It covers eight aspect categories and three sentiment labels. Use the published validation split for feature selection and reserve the test split for final evaluation. [Pinned dataset release](https://github.com/siat-nlp/MAMS-for-ABSA/tree/cddcdb0f423b3fdb2c76b70744737abed3a00d17/data/MAMS-ACSA/raw) · [Dataset paper](https://aclanthology.org/D19-1654/)
+Place `train.xml`, `val.xml`, and `test.xml` from the [pinned MAMS-ACSA release](https://github.com/siat-nlp/MAMS-for-ABSA/tree/cddcdb0f423b3fdb2c76b70744737abed3a00d17/data/MAMS-ACSA/raw) in `data/raw/mams-acsa/`. The source and generated data stay in the Git-ignored `data/` directory. [Dataset paper](https://aclanthology.org/D19-1654/)
 
-Keep source XML and generated datasets under `data/`, which Git ignores.
-
-## Current files
-
-- [Proposal](CMSC176_Restaurant_Feedback_Proposal_MAMS-ACSA.docx) documents the MAMS-ACSA plan.
-- [Poster source](poster/poster.tex) contains the course template and example figures.
-- [SemEval parser](parse_semeval.py) is an ingestion prototype for the earlier SemEval-2014 trial. MAMS-ACSA ingestion and model training are pending.
-
-## Check the parser
-
-The SemEval prototype uses Python 3.9 or later and requires no third-party packages. It writes one JSON record per sentence. The tests use synthetic data.
+Use Python 3.10 or later.
 
 ```sh
-python3 parse_semeval.py tests/fixtures/restaurants.xml
-python3 -m unittest discover -s tests -v
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python train_mams.py
+python -m unittest discover -s tests -v
 ```
+
+### Run the notebooks in order
+
+1. [Data cleaning](data_cleaning.ipynb) audits the published splits. It rejects missing text, invalid labels, and duplicate sentences or overlap across splits. All rows in the pinned release pass these checks.
+2. [Modeling and fine-tuning](modeling.ipynb) fits both TF-IDF and logistic regression candidates on the training split and exports their validation predictions and scores. It selects the TF-IDF configuration from the validation scores and refits both models on training plus validation. The test split is reserved for final evaluation.
+
+`python train_mams.py` runs the training workflow from the terminal. Open the notebooks with the training Python environment. Install `ipykernel` there if needed.
+
+- `data/processed/mams-acsa/training_run.json` records data checks, split counts, validation scores, and model paths.
+- `data/processed/mams-acsa/validation_unigram.jsonl` and `validation_unigram_bigram.jsonl` contain sentence IDs and predicted pairs for evaluation. Parse the validation XML with `python parse_semeval.py data/raw/mams-acsa/val.xml --mams-split val` to get the matching annotations.
+- `data/models/mams_acsa.joblib` contains the selected, refitted model.

@@ -12,9 +12,9 @@ FIXTURE = ROOT / "tests" / "fixtures" / "restaurants.xml"
 
 
 class ParseSemEvalTests(unittest.TestCase):
-    def run_parser(self, path):
+    def run_parser(self, path, *arguments):
         return subprocess.run(
-            [sys.executable, str(SCRIPT), str(path)],
+            [sys.executable, str(SCRIPT), str(path), *arguments],
             capture_output=True,
             encoding="utf-8",
             check=False,
@@ -63,3 +63,26 @@ class ParseSemEvalTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(result.stdout, "")
         self.assertIn("no aspect category annotations", result.stderr)
+
+    def test_mams_uses_split_qualified_ids_and_mams_categories(self):
+        mams_xml = """<sentences><sentence>
+        <text>The café had friendly staff &amp; a noisy location.</text>
+        <aspectCategories>
+          <aspectCategory category="staff" polarity="positive"/>
+          <aspectCategory category="place" polarity="negative"/>
+        </aspectCategories>
+        </sentence></sentences>"""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "val.xml"
+            path.write_text(mams_xml, encoding="utf-8")
+            result = self.run_parser(path, "--mams-split", "val")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), {
+            "sentence_id": "mams-acsa:val:1",
+            "text": "The café had friendly staff & a noisy location.",
+            "labels": [
+                {"aspect": "staff", "sentiment": "positive"},
+                {"aspect": "place", "sentiment": "negative"},
+            ],
+        })
