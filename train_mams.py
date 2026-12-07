@@ -22,6 +22,7 @@ RAW_DIR = Path("data/raw/mams-acsa")
 OUTPUT_DIR = Path("data/processed/mams-acsa")
 MODEL_DIR = Path("data/models")
 FEATURES = {"unigram": (1, 1), "unigram_bigram": (1, 2)}
+MODEL_NAMES = {"unigram": "Unigrams", "unigram_bigram": "Unigrams and bigrams"}
 NEGATIVE_CONTRACTION = re.compile(r"\b([a-z]+)n't\b")
 NEGATION_STEMS = {"ca": "can", "wo": "will", "sha": "shall", "ai": "is"}
 
@@ -133,7 +134,7 @@ def train_candidates(train, validation, audit):
             with path.open("w", encoding="utf-8") as stream:
                 for row, labels in zip(validation, predictions, strict=True):
                     stream.write(json.dumps({"sentence_id": row["sentence_id"], "labels": labels}) + "\n")
-            print(f"{variant} validation pair micro-F1: {scores[variant]:.4f}", flush=True)
+            print(f"{MODEL_NAMES[variant]} — validation pair micro-F1 {scores[variant]:.4f}", flush=True)
 
         report = {
             "splits": audit,
@@ -153,10 +154,10 @@ def refit_models(train, validation, audit):
     """Select using the saved validation scores and refit on training plus validation."""
     report_path = OUTPUT_DIR / "validation_scores.json"
     if not report_path.exists():
-        raise FileNotFoundError("Run modeling.ipynb first to generate the validation scores.")
+        raise FileNotFoundError("Run train_restaurant_feedback_models.ipynb first to generate the validation scores.")
     report = json.loads(report_path.read_text(encoding="utf-8"))
     if report["splits"] != audit or report["scikit_learn_version"] != sklearn.__version__:
-        raise ValueError("The dataset or scikit-learn version differs from the modeling run. Rerun modeling.ipynb.")
+        raise ValueError("The dataset or scikit-learn version differs from the modeling run. Rerun train_restaurant_feedback_models.ipynb.")
     scores = report["validation_pair_micro_f1"]
     winner = max(FEATURES, key=scores.__getitem__)
     combined = train + validation

@@ -18,8 +18,8 @@ python -m unittest discover -s tests -v
 
 ### Run the notebooks in order
 
-1. [Data cleaning](data_cleaning.ipynb) audits the published splits. It rejects missing text, invalid labels, and duplicate sentences or overlap across splits. All rows in the pinned release pass these checks.
-2. [Modeling and fine-tuning](modeling.ipynb) fits both TF-IDF and logistic regression candidates on the training split and exports their validation predictions and scores. It selects the TF-IDF configuration from the validation scores and refits both models on training plus validation. The test split is reserved for final evaluation.
+1. [Restaurant review preparation](prepare_restaurant_reviews.ipynb) audits the published splits. It rejects missing text, invalid labels, and duplicate sentences or overlap across splits. All rows in the pinned release pass these checks.
+2. [Model training and comparison](train_restaurant_feedback_models.ipynb) fits both TF-IDF and logistic regression candidates on the training split and exports their validation predictions and scores. It selects the TF-IDF configuration from the validation scores and refits both models on training plus validation. The test split is reserved for final evaluation.
 
 `python train_mams.py` runs the training workflow from the terminal. Open the notebooks with the training Python environment. Install `ipykernel` there if needed.
 
