@@ -23,6 +23,8 @@ OUTPUT_DIR = Path("data/processed/mams-acsa")
 MODEL_DIR = Path("data/models")
 FEATURES = {"unigram": (1, 1), "unigram_bigram": (1, 2)}
 MODEL_NAMES = {"unigram": "Unigrams", "unigram_bigram": "Unigrams and bigrams"}
+TFIDF_FEATURE_LIMIT = 10_000
+ASPECT_THRESHOLD = 0.5
 NEGATIVE_CONTRACTION = re.compile(r"\b([a-z]+)n't\b")
 NEGATION_STEMS = {"ca": "can", "wo": "will", "sha": "shall", "ai": "is"}
 
@@ -67,7 +69,7 @@ def load_splits():
 
 
 def fit_model(records, variant):
-    vectorizer = TfidfVectorizer(ngram_range=FEATURES[variant], max_features=10_000)
+    vectorizer = TfidfVectorizer(ngram_range=FEATURES[variant], max_features=TFIDF_FEATURE_LIMIT)
     features = vectorizer.fit_transform([prepare_model_text(row["text"]) for row in records])
     labels = [{label["aspect"]: label["sentiment"] for label in row["labels"]} for row in records]
     classifier = LogisticRegression(C=1.0, solver="lbfgs", max_iter=1000, class_weight="balanced")
@@ -100,7 +102,7 @@ def predict(bundle, sentences):
     for column, aspect in enumerate(bundle["aspects"]):
         indices = [
             index for index, score in enumerate(probabilities[:, column])
-            if has_features[index] and score >= 0.5
+            if has_features[index] and score >= ASPECT_THRESHOLD
         ]
         if indices:
             sentiments = bundle["sentiment_models"][aspect].predict(features[indices])
@@ -154,10 +156,10 @@ def refit_models(train, validation, audit):
     """Select using the saved validation scores and refit on training plus validation."""
     report_path = OUTPUT_DIR / "validation_scores.json"
     if not report_path.exists():
-        raise FileNotFoundError("Run train_restaurant_feedback_models.ipynb first to generate the validation scores.")
+        raise FileNotFoundError("Run training_and_fine_tuning.ipynb first to generate the validation scores.")
     report = json.loads(report_path.read_text(encoding="utf-8"))
     if report["splits"] != audit or report["scikit_learn_version"] != sklearn.__version__:
-        raise ValueError("The dataset or scikit-learn version differs from the modeling run. Rerun train_restaurant_feedback_models.ipynb.")
+        raise ValueError("The dataset or scikit-learn version differs from the modeling run. Rerun training_and_fine_tuning.ipynb.")
     scores = report["validation_pair_micro_f1"]
     winner = max(FEATURES, key=scores.__getitem__)
     combined = train + validation
