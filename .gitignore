@@ -1,3 +1,9 @@
-/data/
+/data/**
+!/data/raw/
+!/data/raw/mams-acsa/
+!/data/raw/mams-acsa/train.xml
+!/data/raw/mams-acsa/val.xml
+!/data/raw/mams-acsa/test.xml
+!/data/raw/mams-acsa/LICENSE
 __pycache__/
 /.venv/

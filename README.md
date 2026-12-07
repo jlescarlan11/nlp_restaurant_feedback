@@ -4,7 +4,9 @@ This CMSC176 project uses TF-IDF and logistic regression to identify aspects and
 
 ## Train on MAMS-ACSA
 
-Place `train.xml`, `val.xml`, and `test.xml` from the [pinned MAMS-ACSA release](https://github.com/siat-nlp/MAMS-for-ABSA/tree/cddcdb0f423b3fdb2c76b70744737abed3a00d17/data/MAMS-ACSA/raw) in `data/raw/mams-acsa/`. The source and generated data stay in the Git-ignored `data/` directory. [Dataset paper](https://aclanthology.org/D19-1654/)
+The repository includes the original annotated `train.xml`, `val.xml`, and `test.xml` files in [data/raw/mams-acsa](data/raw/mams-acsa/), so you can run the notebooks after cloning and installing the Python dependencies. The XML files match the pinned MAMS-ACSA release from Jiang et al. (2019) byte for byte. [Upstream release](https://github.com/siat-nlp/MAMS-for-ABSA/tree/cddcdb0f423b3fdb2c76b70744737abed3a00d17/data/MAMS-ACSA/raw) · [Dataset paper](https://aclanthology.org/D19-1654/)
+
+The dataset is distributed with its [upstream Apache 2.0 license](data/raw/mams-acsa/LICENSE). Training generates predictions and models locally under `data/processed/` and `data/models/`.
 
 Use Python 3.10 or later.
 
