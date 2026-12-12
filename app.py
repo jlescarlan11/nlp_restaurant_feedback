@@ -261,6 +261,7 @@ def read_table(source):
     """Read the first MAX_REVIEWS rows of a CSV file of reviews as a table of text.
 
     Return the table and whether the file has more rows. The table is None after an error has been shown.
+    The header is the first row that has text or a comma, so a header without names gets "Column N" names.
     The table's index is each row's position in the file below the header, counting empty rows, so that a review
     number points at the same row as in a spreadsheet. Reading stops at the limit, so a large file costs no more
     than a small one. Files that are not UTF-8 are read as Windows-1252, the encoding Excel uses for plain CSV
@@ -276,10 +277,13 @@ def read_table(source):
             for row in reader:
                 if any("\x00" in field for field in row):
                     raise UnicodeError("NUL characters mean the file was decoded with the wrong encoding.")
+                blank = not any(field.strip() for field in row)
                 if rows:
                     position += 1  # Every row below the header counts, empty or not.
-                if not any(field.strip() for field in row):
-                    continue
+                    if blank:
+                        continue
+                elif blank and len(row) < 2:
+                    continue  # An empty line above the header. A row of commas is a header without names.
                 if not rows and len(row) > MAX_COLUMNS:
                     st.error(f"This file has {len(row):,} columns. The demo reads files with up to {MAX_COLUMNS}.")
                     return None, False

@@ -9,7 +9,8 @@ from parse_semeval import MAMS_ASPECTS
 from train_mams import ASPECT_THRESHOLD, load_splits, prepare_model_text
 
 
-SENTENCE_BREAK = re.compile(r"""(?<=[.!?])["'”’)\]]*\s+""")
+SENTENCE_END = re.compile(r"""(?<=[.!?])["'”’)\]]*(?:\s+|(?=\S))""")
+WEB_ADDRESS = re.compile(r"://|www\.|@")
 TITLES = {"mr", "mrs", "ms", "dr", "st", "vs", "e.g", "i.e"}
 ABBREVIATIONS = {"etc", "a.m", "p.m"}
 SURE_ASPECT, SURE_SENTIMENT = 0.6, 0.5
@@ -29,20 +30,29 @@ def load_selected_model():
 def split_sentences(review):
     """Split a review into sentences, the unit the model was trained on.
 
-    A line break, an exclamation mark, or a question mark always ends a sentence. A period after a title such as
-    "Dr." never does. An ellipsis or an abbreviation such as "p.m." ends a sentence only when a capital letter
-    follows.
+    A line break always ends a sentence. So does a period, an exclamation mark, or a question mark that a space
+    follows, with two exceptions for the period: after a title such as "Dr." it never ends a sentence, and after an
+    ellipsis or an abbreviation such as "p.m." it does so only when a capital letter follows.
+
+    People also leave the space out, as in "Great food!Terrible service." There the mark ends a sentence only when
+    a capital letter follows it. A period must also follow a lowercase letter, and the word must not be a web or
+    email address, which keeps "U.S.A", "3.5", and "www.Example.com" whole.
     """
     sentences = []
     for line in review.splitlines():
         line = " ".join(line.split())
         start = 0
-        for match in SENTENCE_BREAK.finditer(line):
-            head = line[start:match.start()]
+        for match in SENTENCE_END.finditer(line):
+            head, following = line[start:match.start()], line[match.end():match.end() + 1]
+            if not match.group().endswith(" "):  # No space after the mark.
+                word = head.rsplit(" ", 1)[-1] + line[match.start():].split(" ", 1)[0]
+                after_capital_or_digit = head.endswith(".") and not head.rstrip(".")[-1:].islower()
+                if not following.isupper() or after_capital_or_digit or WEB_ADDRESS.search(word):
+                    continue
             if head.endswith("."):
                 last_word = head.rsplit(" ", 1)[-1].lower().strip("\"'“”‘’()[]").rstrip(".")
                 may_continue = head.endswith("..") or last_word in ABBREVIATIONS
-                if last_word in TITLES or (may_continue and not line[match.end()].isupper()):
+                if last_word in TITLES or (may_continue and not following.isupper()):
                     continue
             sentences.append(line[start:match.end()].strip())
             start = match.end()
