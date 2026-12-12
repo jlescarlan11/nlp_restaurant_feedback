@@ -318,8 +318,9 @@ def show_many_reviews(bundle):
         {
             "Review": number, "Sentence": result["sentence"], "Aspect": label["aspect"],
             "Sentiment": label["sentiment"], "Unsure": is_unsure(label),
-            "Aspect confidence": round(label["aspect_confidence"], 2),
-            "Sentiment confidence": round(label["sentiment_confidence"], 2),
+            # Not rounded, so the downloaded values agree with the Unsure column at its cutoffs.
+            "Aspect confidence": label["aspect_confidence"],
+            "Sentiment confidence": label["sentiment_confidence"],
         }
         for number, review in enumerate(results, start=1) for result in review for label in result["labels"]
     ]
