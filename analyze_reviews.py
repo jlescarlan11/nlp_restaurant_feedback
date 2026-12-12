@@ -1,11 +1,9 @@
 """Analyze restaurant reviews sentence by sentence with the trained MAMS-ACSA model."""
 
-from collections import Counter
 import re
 
 import train_mams
-from evaluate_mams import SENTIMENTS, load_models
-from parse_semeval import MAMS_ASPECTS
+from evaluate_mams import load_models
 from train_mams import ASPECT_THRESHOLD, load_splits, prepare_model_text
 
 
@@ -137,12 +135,3 @@ def explain(bundle, sentence, aspect, sentiment, count=4):
         scores = [(str(terms[column]), float(value * values[column])) for column, value in zip(features.indices, features.data)]
         explanation[name] = [item for item in sorted(scores, key=lambda item: -item[1])[:count] if item[1] > 0]
     return explanation
-
-
-def count_sentiments(results):
-    """Count the predicted sentiments of each aspect across analyzed sentences."""
-    counts = {aspect: Counter() for aspect in MAMS_ASPECTS}
-    for result in results:
-        for label in result["labels"]:
-            counts[label["aspect"]][label["sentiment"]] += 1
-    return {aspect: {sentiment: counts[aspect][sentiment] for sentiment in SENTIMENTS} for aspect in MAMS_ASPECTS}

@@ -6,10 +6,11 @@ Start it from the project folder with `streamlit run app.py`.
 from collections import Counter
 import csv
 from html import escape
-from io import BytesIO, TextIOWrapper
+from io import BufferedIOBase, TextIOWrapper
 import os
 from pathlib import Path
 from random import Random
+import re
 
 import pandas as pd
 import streamlit as st
@@ -27,6 +28,9 @@ MAX_SENTENCES = 20_000
 MAX_SENTENCES_IN_ONE_REVIEW = 200
 MAX_COLUMNS = 200
 MAX_UPLOAD_MB = 20
+LINE_END = re.compile(rb"\r\n?|\n")
+EMPTY_ROW_CHARACTERS = ' \t\r\n,"'
+ROW_CONTENT = re.compile(rb'[^\s,"\x00]')  # NUL is in the list because UTF-16 pads plain characters with it.
 MARKS = {"positive": "▲", "neutral": "●", "negative": "▼"}
 NO_ASPECT = '<span class="quiet">No aspect found</span>'
 TABLE_COLUMNS = ("Review", "Aspect", "Sentiment", "Unsure", "Sentence")
@@ -234,6 +238,10 @@ def show_one_review(bundle):
             st.write("The review as a whole holds both praise and complaints.")
 
 
+# A value can be as long as the largest file the demo accepts. Python's own limit is 131,072 characters.
+csv.field_size_limit(MAX_UPLOAD_MB * 1024 * 1024)
+
+
 def unique_names(names):
     """Give every column its own name. A blank name becomes "Column N" and a repeated name gets a number in brackets.
 
@@ -257,12 +265,39 @@ def unique_names(names):
     return unique
 
 
-def rest_has_rows(stream):
-    """Say whether the rest of a text stream holds more than empty rows. Text that cannot be decoded counts."""
+class LineByLine(BufferedIOBase):
+    """Hand the bytes of a file to a text decoder one line per read.
+
+    A decoder that reads whole blocks decodes rows that are never used. A byte it cannot decode in such a row,
+    past the row limit, would then change how the rows before it are read.
+    """
+
+    def __init__(self, data):
+        self.data, self.position = data, 0
+
+    def readable(self):
+        return True
+
+    def read1(self, size=-1):
+        match = LINE_END.search(self.data, self.position)
+        end = match.end() if match else len(self.data)
+        if size is not None and size >= 0:
+            end = min(end, self.position + size)
+        chunk = self.data[self.position:end]
+        self.position = end
+        return chunk
+
+    read = read1
+
+
+def more_rows(stream, lines):
+    """Say whether anything but empty rows follows the rows read so far. Text that cannot be decoded counts."""
     try:
-        return any(line.strip(' \t\r\n,"') for line in stream)
+        if stream.readline().strip(EMPTY_ROW_CHARACTERS):
+            return True
     except UnicodeError:
         return True
+    return ROW_CONTENT.search(lines.data, lines.position) is not None
 
 
 def read_table(source):
@@ -279,7 +314,8 @@ def read_table(source):
     encodings = ("utf-16",) if data[:2] in (b"\xff\xfe", b"\xfe\xff") else ("utf-8-sig", "cp1252")
     for encoding in encodings:
         # Strict parsing reports a quote that is never closed. The default merges the rest of the file into one review.
-        stream = TextIOWrapper(BytesIO(data), encoding=encoding, newline="")
+        lines = LineByLine(data)
+        stream = TextIOWrapper(lines, encoding=encoding, newline="")
         reader = csv.reader(stream, strict=True)
         rows, more, position = [], False, 0
         try:
@@ -299,7 +335,7 @@ def read_table(source):
                 rows.append((reader.line_num, position, row))
                 if len(rows) > MAX_REVIEWS:
                     # Stop here without parsing further, so a broken row past the limit cannot fail the file.
-                    more = rest_has_rows(stream)
+                    more = more_rows(stream, lines)
                     break
             break
         except UnicodeError:
