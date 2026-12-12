@@ -6,7 +6,7 @@ Start it from the project folder with `streamlit run app.py`.
 from collections import Counter
 import csv
 from html import escape
-from io import StringIO
+from io import BytesIO, TextIOWrapper
 from itertools import chain, count
 import os
 from pathlib import Path
@@ -245,29 +245,37 @@ def unique_names(names):
 
 
 def read_table(source):
-    """Read a CSV file of reviews as a table of text. Return None after showing an error if it cannot be read.
+    """Read the first MAX_REVIEWS rows of a CSV file of reviews as a table of text.
 
-    Files that are not UTF-8 are read as Windows-1252, the encoding Excel uses for plain CSV files.
+    Return the table and whether the file has more rows. The table is None after an error has been shown.
+    Reading stops at the limit, so a large file costs no more than a small one. Files that are not UTF-8 are read
+    as Windows-1252, the encoding Excel uses for plain CSV files.
     """
     data = source.read_bytes() if isinstance(source, Path) else source.getvalue()
     for encoding in ("utf-8-sig", "cp1252"):
+        # Strict parsing reports a quote that is never closed. The default merges the rest of the file into one review.
+        reader = csv.reader(TextIOWrapper(BytesIO(data), encoding=encoding, newline=""), strict=True)
+        rows, more = [], False
         try:
-            text = data.decode(encoding)
+            for row in reader:
+                if not any(field.strip() for field in row):
+                    continue
+                if len(rows) > MAX_REVIEWS:
+                    more = True
+                    break
+                rows.append((reader.line_num, row))
             break
         except UnicodeDecodeError:
             continue
+        except csv.Error as error:
+            st.error(f"This file could not be read as a CSV table. Save it as CSV again and upload it. ({error})")
+            return None, False
     else:
         st.error("This file could not be read as text. Save it as CSV with UTF-8 encoding and upload it again.")
-        return None
-    try:
-        reader = csv.reader(StringIO(text, newline=""))
-        rows = [(reader.line_num, row) for row in reader if any(field.strip() for field in row)]
-    except csv.Error as error:
-        st.error(f"This file could not be read as a CSV table. Save it as CSV again and upload it. ({error})")
-        return None
+        return None, False
     if len(rows) < 2:
         st.error("This file needs a header row and at least one review below it. Add them and upload it again.")
-        return None
+        return None, False
     header = unique_names([name.strip() for name in rows[0][1]])
     for line, row in rows[1:]:
         if any(field.strip() for field in row[len(header):]):
@@ -275,15 +283,24 @@ def read_table(source):
                 f"Line {line} has more values than the header row. If a review contains commas, "
                 "put the review in double quotes, then upload the file again."
             )
-            return None
-    return pd.DataFrame([(row + [""] * len(header))[:len(header)] for _, row in rows[1:]], columns=header)
+            return None, False
+    return pd.DataFrame([(row + [""] * len(header))[:len(header)] for _, row in rows[1:]], columns=header), more
+
+
+def spreadsheet_safe(text):
+    """Keep a spreadsheet from running downloaded text as a formula.
+
+    Excel and similar programs treat a cell that starts with =, +, -, @, a tab, or a carriage return as a formula.
+    A leading apostrophe makes them show the cell as plain text.
+    """
+    return "'" + text if text.lstrip(" ").startswith(("=", "+", "-", "@", "\t", "\r")) else text
 
 
 def show_many_reviews(bundle):
     file_side, column_side = st.columns([3, 2], gap="large")
     with file_side:
         upload = st.file_uploader("CSV file with a header row and one review per row", type="csv")
-        table = read_table(upload if upload is not None else SAMPLE_FILE)
+        table, more = read_table(upload if upload is not None else SAMPLE_FILE)
     if table is None:
         return
     columns = list(table.columns)
@@ -293,9 +310,8 @@ def show_many_reviews(bundle):
         if upload is None:
             st.caption(f"Showing {counted(len(table), 'sample review')} written for this demo. Upload a file to replace them.")
     reviews = table[column].tolist()
-    if len(reviews) > MAX_REVIEWS:
-        st.warning(f"This file has {len(reviews):,} rows. The demo reads the first {MAX_REVIEWS:,}.")
-        reviews = reviews[:MAX_REVIEWS]
+    if more:
+        st.warning(f"This file has more than {MAX_REVIEWS:,} rows. The demo reads the first {MAX_REVIEWS:,}.")
 
     results = analyze_reviews(bundle, reviews)
     rows = [
@@ -343,7 +359,8 @@ def show_many_reviews(bundle):
             "Sentence": st.column_config.TextColumn(width="large"),
             "Unsure": st.column_config.CheckboxColumn(width="small"),
         })
-        st.download_button("Download these rows as CSV", shown.to_csv(index=False).encode("utf-8"),
+        download = shown.assign(Sentence=shown["Sentence"].map(spreadsheet_safe))
+        st.download_button("Download these rows as CSV", download.to_csv(index=False).encode("utf-8"),
                            file_name="review_labels.csv", mime="text/csv")
 
 
