@@ -7,6 +7,7 @@ from collections import Counter
 import csv
 from html import escape
 from io import StringIO
+from itertools import chain, count
 import os
 from pathlib import Path
 from random import Random
@@ -226,6 +227,23 @@ def show_one_review(bundle):
             st.write("The review as a whole holds both praise and complaints.")
 
 
+def unique_names(names):
+    """Give every column its own name. A blank name becomes "Column N" and a repeated name gets a number in brackets.
+
+    A name that is in the file is never given to another column. Without that rule the header
+    "Review, Review, Review (2)" would end up with two columns called "Review (2)".
+    """
+    in_file = {name for name in names if name}
+    unique = []
+    for number, name in enumerate(names, start=1):
+        if not name or name in unique:
+            base = name or f"Column {number}"
+            choices = chain([] if name else [base], (f"{base} ({copy})" for copy in count(2)))
+            name = next(choice for choice in choices if choice not in in_file and choice not in unique)
+        unique.append(name)
+    return unique
+
+
 def read_table(source):
     """Read a CSV file of reviews as a table of text. Return None after showing an error if it cannot be read.
 
@@ -250,8 +268,7 @@ def read_table(source):
     if len(rows) < 2:
         st.error("This file needs a header row and at least one review below it. Add them and upload it again.")
         return None
-    header = [name.strip() or f"Column {number}" for number, name in enumerate(rows[0][1], start=1)]
-    header = [name if header.index(name) == number else f"{name} ({number + 1})" for number, name in enumerate(header)]
+    header = unique_names([name.strip() for name in rows[0][1]])
     for line, row in rows[1:]:
         if any(field.strip() for field in row[len(header):]):
             st.error(
