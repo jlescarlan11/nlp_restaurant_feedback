@@ -342,17 +342,18 @@ def read_table(source):
                 if any("\x00" in field for field in row):
                     raise UnicodeError("NUL characters mean the file was decoded with the wrong encoding.")
                 blank = not any(field.strip() for field in row)
-                if rows:
-                    position += 1  # Every row below the header counts, empty or not.
-                    if blank:
-                        continue
-                elif blank and len(row) < 2:
-                    continue  # An empty line above the header. A row of commas is a header without names.
-                if not rows and len(row) > MAX_COLUMNS:
-                    st.error(f"This file has {len(row):,} columns. The demo reads files with up to {MAX_COLUMNS}.")
-                    return None, False
-                rows.append((reader.line_num, position, row))
-                if len(rows) > MAX_REVIEWS:
+                if not rows:  # Still looking for the header.
+                    if blank and len(row) < 2:
+                        continue  # An empty line above the header. A row of commas is a header without names.
+                    if len(row) > MAX_COLUMNS:
+                        st.error(f"This file has {len(row):,} columns. The demo reads files with up to {MAX_COLUMNS}.")
+                        return None, False
+                    rows.append((reader.line_num, position, row))
+                    continue
+                position += 1  # Every row below the header counts toward the limit, empty or not.
+                if not blank:
+                    rows.append((reader.line_num, position, row))
+                if position == MAX_REVIEWS:
                     # Stop here without reading further, so a broken row past the limit cannot fail the file.
                     more = ROW_CONTENT.search(data, lines.position) is not None
                     break
@@ -364,6 +365,9 @@ def read_table(source):
             return None, False
     else:
         st.error("This file could not be read as text. Save it as CSV with UTF-8 encoding and upload it again.")
+        return None, False
+    if len(rows) < 2 and position == MAX_REVIEWS:
+        st.error(f"The first {MAX_REVIEWS:,} rows below the header are empty. Remove them and upload the file again.")
         return None, False
     if len(rows) < 2:
         st.error("This file needs a header row and at least one review below it. Add them and upload it again.")
@@ -425,7 +429,7 @@ def show_many_reviews(model_name):
         if not read:
             st.error(f"The first review has more than {MAX_SENTENCES:,} sentences, which is more than the demo reads.")
             return
-        st.warning(f"The demo stops at {MAX_SENTENCES:,} sentences. It read the first {counted(read, 'row')}.")
+        st.warning(f"The demo stops at {MAX_SENTENCES:,} sentences. It read the file up to row {table.index[read - 1]:,}.")
     if pairs.empty:
         st.info("The model found no aspects in this column. Choose the column that holds the review text.")
         return
