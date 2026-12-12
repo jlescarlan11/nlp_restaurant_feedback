@@ -19,11 +19,12 @@
 \usepackage[size=custom, width=122,height=91, scale=1.2]{beamerposter}
 \usetheme{gemini}
 \usecolortheme{nlp-up}
+% Keep each reference in one paragraph instead of one line per part.
+\setbeamertemplate{bibliography entry title}{}
+\setbeamertemplate{bibliography entry location}{}
+\setbeamertemplate{bibliography entry note}{}
 \usepackage{graphicx}
 \usepackage{booktabs}
-\usepackage{tikz}
-\usepackage{pgfplots}
-\pgfplotsset{compat=1.14}
 \usepackage{anyfontsize}
 
 % ====================
@@ -43,9 +44,9 @@
 % Title
 % ====================
 
-\title{Project Title: A Very Long Title to Check the width of the title column}
+\title{Restaurant Feedback Analysis Using TF-IDF-Based Aspect and Sentiment Classification}
 
-\author{Member 1 \and Member 2}
+\author{John Lester Escarlan \and Caesar Isidro Va-ay}
 
 \institute[shortinst]{Department of Computer Science, University of the Philippines Cebu}
 
@@ -79,210 +80,209 @@
 
 \begin{column}{\colwidth}
 
-  \begin{block}{A block title}
+  \begin{block}{Introduction}
 
-    Some block contents, followed by a diagram, followed by a dummy paragraph.
+    A restaurant review often praises one thing and complains about another:
+    \textit{the food was great, but the service was slow}. A star rating or a
+    single sentiment label averages the two and hides the complaint.
 
-    \begin{figure}
-      \centering
-                    \includegraphics[width=0.6\textwidth]{figures/results_fig.pdf}
-    \end{figure}
+    \textbf{Why it matters.} Owners and managers need to know what to fix.
+    Feedback sorted by aspect shows whether complaints are about the food,
+    the staff, the prices, or the place, and it keeps the praise for
+    everything else.
 
-    Lorem ipsum dolor sit amet, consectetur adipiscing elit. Morbi ultricies
-    eget libero ac ullamcorper. Integer et euismod ante. Aenean vestibulum
-    lobortis augue, ut lobortis turpis rhoncus sed. Proin feugiat nibh a
-    lacinia dignissim. Proin scelerisque, risus eget tempor fermentum, ex
-    turpis condimentum urna, quis malesuada sapien arcu eu purus.
+    \textbf{Who benefits.} Restaurant owners and managers who read many
+    reviews, and the guests whose complaints get noticed.
+
+    \textbf{Existing approaches.} Sentence-level sentiment classifiers give
+    one label per text. Aspect-based sentiment analysis gives each aspect its
+    own sentiment. In its SemEval-2014 benchmark \cite{pontiki2014semeval},
+    most sentences have one aspect or one polarity, so MAMS
+    \cite{jiang2019challenge} was built with several aspects and different
+    polarities in every sentence. Attention-based LSTMs, capsule networks,
+    and BERT reach 66\% to 79\% sentiment accuracy on it. We test how far a
+    small, transparent model gets on the same benchmark.
 
   \end{block}
 
-  \begin{block}{A block containing a list}
+  \begin{block}{NLP task}
 
-    Nam vulputate nunc felis, non condimentum lacus porta ultrices. Nullam sed
-    sagittis metus. Etiam consectetur gravida urna quis suscipit.
+    We treat the problem as \textbf{aspect-category sentiment analysis} in
+    two steps: find which aspects a sentence mentions (multi-label
+    classification), then classify the sentiment toward each one.
 
     \begin{itemize}
-      \item \textbf{Mauris tempor} risus nulla, sed ornare
-      \item \textbf{Libero tincidunt} a duis congue vitae
-      \item \textbf{Dui ac pretium} morbi justo neque, ullamcorper
-    \end{itemize}
-
-    Eget augue porta, bibendum venenatis tortor.
-
-  \end{block}
-
-  \begin{alertblock}{A highlighted block}
-
-    This block catches your eye, so \textbf{important stuff} should probably go
-    here.
-
-    Curabitur eu libero vehicula, cursus est fringilla, luctus est. Morbi
-    consectetur mauris quam, at finibus elit auctor ac. Aliquam erat volutpat.
-    Aenean at nisl ut ex ullamcorper eleifend et eu augue. Aenean quis velit
-    tristique odio convallis ultrices a ac odio.
-
-    \begin{itemize}
-      \item \textbf{Fusce dapibus tellus} vel tellus semper finibus. In
-        consequat, nibh sed mattis luctus, augue diam fermentum lectus.
-      \item \textbf{In euismod erat metus} non ex. Vestibulum luctus augue in
-        mi condimentum, at sollicitudin lorem viverra.
-      \item \textbf{Suspendisse vulputate} mauris vel placerat consectetur.
-        Mauris semper, purus ac hendrerit molestie, elit mi dignissim odio, in
-        suscipit felis sapien vel ex.
-    \end{itemize}
-
-    Aenean tincidunt risus eros, at gravida lorem sagittis vel. Vestibulum ante
-    ipsum primis in faucibus orci luctus et ultrices posuere cubilia Curae.
-
-  \end{alertblock}
-
-\end{column}
-
-\separatorcolumn
-
-\begin{column}{\colwidth}
-
-  \begin{block}{A block containing an enumerated list}
-
-    Vivamus congue volutpat elit non semper. Praesent molestie nec erat ac
-    interdum. In quis suscipit erat. \textbf{Phasellus mauris felis, molestie
-    ac pharetra quis}, tempus nec ante. Donec finibus ante vel purus mollis
-    fermentum. Sed felis mi, pharetra eget nibh a, feugiat eleifend dolor. Nam
-    mollis condimentum purus quis sodales. Nullam eu felis eu nulla eleifend
-    bibendum nec eu lorem. Vivamus felis velit, volutpat ut facilisis ac,
-    commodo in metus.
-
-    \begin{enumerate}
-      \item \textbf{Morbi mauris purus}, egestas at vehicula et, convallis
-        accumsan orci. Orci varius natoque penatibus et magnis dis parturient
-        montes, nascetur ridiculus mus.
-      \item \textbf{Cras vehicula blandit urna ut maximus}. Aliquam blandit nec
-        massa ac sollicitudin. Curabitur cursus, metus nec imperdiet bibendum,
-        velit lectus faucibus dolor, quis gravida metus mauris gravida turpis.
-      \item \textbf{Vestibulum et massa diam}. Phasellus fermentum augue non
-        nulla accumsan, non rhoncus lectus condimentum.
-    \end{enumerate}
-
-  \end{block}
-
-  \begin{block}{Fusce aliquam magna velit}
-
-    Et rutrum ex euismod vel. Pellentesque ultricies, velit in fermentum
-    vestibulum, lectus nisi pretium nibh, sit amet aliquam lectus augue vel
-    velit. Suspendisse rhoncus massa porttitor augue feugiat molestie. Sed
-    molestie ut orci nec malesuada. Sed ultricies feugiat est fringilla
-    posuere.
-
-    \begin{figure}
-      \centering
-        \includegraphics[width=0.3\textwidth]{figures/dag.png}
-
-      \caption{Another figure caption.}
-    \end{figure}
-
-  \end{block}
-
-  \begin{block}{Nam cursus consequat egestas}
-
-    Nulla eget sem quam. Ut aliquam volutpat nisi vestibulum convallis. Nunc a
-    lectus et eros facilisis hendrerit eu non urna. Interdum et malesuada fames
-    ac ante \textit{ipsum primis} in faucibus. Etiam sit amet velit eget sem
-    euismod tristique. Praesent enim erat, porta vel mattis sed, pharetra sed
-    ipsum. Morbi commodo condimentum massa, \textit{tempus venenatis} massa
-    hendrerit quis. Maecenas sed porta est. Praesent mollis interdum lectus,
-    sit amet sollicitudin risus tincidunt non.
-
-    Etiam sit amet tempus lorem, aliquet condimentum velit. Donec et nibh
-    consequat, sagittis ex eget, dictum orci. Etiam quis semper ante. Ut eu
-    mauris purus. Proin nec consectetur ligula. Mauris pretium molestie
-    ullamcorper. Integer nisi neque, aliquet et odio non, sagittis porta justo.
-
-    \begin{itemize}
-      \item \textbf{Sed consequat} id ante vel efficitur. Praesent congue massa
-        sed est scelerisque, elementum mollis augue iaculis.
-        \begin{itemize}
-          \item In sed est finibus, vulputate
-            nunc gravida, pulvinar lorem. In maximus nunc dolor, sed auctor eros
-            porttitor quis.
-          \item Fusce ornare dignissim nisi. Nam sit amet risus vel lacus
-            tempor tincidunt eu a arcu.
-          \item Donec rhoncus vestibulum erat, quis aliquam leo
-            gravida egestas.
-        \end{itemize}
-      \item \textbf{Sed luctus, elit sit amet} dictum maximus, diam dolor
-        faucibus purus, sed lobortis justo erat id turpis.
-      \item \textbf{Pellentesque facilisis dolor in leo} bibendum congue.
-        Maecenas congue finibus justo, vitae eleifend urna facilisis at.
+      \item \textbf{Input.} One English restaurant review sentence. The demo
+        splits full reviews into sentences.
+      \item \textbf{Output.} A set of aspect--sentiment pairs. \textit{``The
+        food is undeniably good -- but not worth the wait''} gives
+        \textbf{food: positive} and \textbf{service: negative}.
+      \item \textbf{Labels.} Eight aspects (food, service, staff, price,
+        ambience, menu, place, miscellaneous) and three sentiments (positive,
+        neutral, negative).
+      \item \textbf{Success.} Beat a baseline that ignores the text, measured
+        by micro-F1 on pairs from a held-out test split.
     \end{itemize}
 
   \end{block}
 
-\end{column}
+  \begin{block}{Methodology: dataset}
 
-\separatorcolumn
-
-\begin{column}{\colwidth}
-
-  \begin{exampleblock}{A highlighted block containing some math}
-
-    A different kind of highlighted block.
-
-    $$
-    \int_{-\infty}^{\infty} e^{-x^2}\,dx = \sqrt{\pi}
-    $$
-
-    Interdum et malesuada fames $\{1, 4, 9, \ldots\}$ ac ante ipsum primis in
-    faucibus. Cras eleifend dolor eu nulla suscipit suscipit. Sed lobortis non
-    felis id vulputate.
-
-    \heading{A heading inside a block}
-
-    Praesent consectetur mi $x^2 + y^2$ metus, nec vestibulum justo viverra
-    nec. Proin eget nulla pretium, egestas magna aliquam, mollis neque. Vivamus
-    dictum $\mathbf{u}^\intercal\mathbf{v}$ sagittis odio, vel porta erat
-    congue sed. Maecenas ut dolor quis arcu auctor porttitor.
-
-    \heading{Another heading inside a block}
-
-    Sed augue erat, scelerisque a purus ultricies, placerat porttitor neque.
-    Donec $P(y \mid x)$ fermentum consectetur $\nabla_x P(y \mid x)$ sapien
-    sagittis egestas. Duis eget leo euismod nunc viverra imperdiet nec id
-    justo.
-
-  \end{exampleblock}
-
-  \begin{block}{Nullam vel erat at velit convallis laoreet}
-
-    Class aptent taciti sociosqu ad litora torquent per conubia nostra, per
-    inceptos himenaeos. Phasellus libero enim, gravida sed erat sit amet,
-    scelerisque congue diam. Fusce dapibus dui ut augue pulvinar iaculis.
+    \textbf{MAMS-ACSA} \cite{jiang2019challenge} holds sentences from New
+    York Citysearch restaurant reviews \cite{ganu2009beyond}. Three NLP
+    researchers labeled the aspects and their sentiments, and every sentence
+    has at least two aspects with different sentiments. We use the published
+    splits from a pinned release under the Apache 2.0 license.
 
     \begin{table}
       \centering
-      \begin{tabular}{l r r c}
+      \small
+      \setlength{\tabcolsep}{0.8em}
+      \begin{tabular}{l r r r r r}
         \toprule
-        \textbf{First column} & \textbf{Second column} & \textbf{Third column} & \textbf{Fourth} \\
+        \textbf{Split} & \textbf{Sentences} & \textbf{Pairs} & \textbf{Positive} & \textbf{Neutral} & \textbf{Negative} \\
         \midrule
-        Foo & 13.37 & 384,394 & $\alpha$ \\
-        Bar & 2.17 & 1,392 & $\beta$ \\
-        Baz & 3.14 & 83,742 & $\delta$ \\
-        Qux & 7.59 & 974 & $\gamma$ \\
+        Training & 3,149 & 7,090 & 1,929 & 3,077 & 2,084 \\
+        Validation & 400 & 888 & 241 & 388 & 259 \\
+        Test & 400 & 901 & 245 & 393 & 263 \\
         \bottomrule
       \end{tabular}
-      \caption{A table caption.}
     \end{table}
 
-    Donec quis posuere ligula. Nunc feugiat elit a mi malesuada consequat. Sed
-    imperdiet augue ac nibh aliquet tristique. Aenean eu tortor vulputate,
-    eleifend lorem in, dictum urna. Proin auctor ante in augue tincidunt
-    tempor. Proin pellentesque vulputate odio, ac gravida nulla posuere
-    efficitur. Aenean at velit vel dolor blandit molestie. Mauris laoreet
-    commodo quam, non luctus nibh ullamcorper in. Class aptent taciti sociosqu
-    ad litora torquent per conubia nostra, per inceptos himenaeos.
+    \textbf{Expected limitations.}
 
-
+    \begin{itemize}
+      \item Every sentence mixes aspects and sentiments. Ordinary reviews
+        also have simpler sentences, which the models never see.
+      \item The reviews are in English, from one city, and from a 2009
+        collection. Philippine restaurants and Tagalog or Cebuano text may
+        differ.
+      \item Labels are imbalanced: 43\% are neutral, and food appears in 73\%
+        of sentences but price and ambience in about 10\%.
+      \item The paper reports no agreement rate between annotators.
+    \end{itemize}
 
   \end{block}
+
+\end{column}
+
+\separatorcolumn
+
+\begin{column}{\colwidth}
+
+  \begin{block}{Methodology: pipeline}
+
+    \begin{figure}
+      \centering
+      \includegraphics[width=\linewidth]{figures/pipeline.pdf}
+      \caption{The pipeline. The numbers match the steps below.}
+    \end{figure}
+
+    \begin{enumerate}
+      \item \textbf{Load and audit.} We parse the three XML splits and give
+        each sentence an ID from its split and position, because the files
+        have none. The audit rejects missing text, invalid labels, and
+        duplicate sentences within or across splits. All 3,949 sentences
+        passed, so we kept the published splits unchanged.
+      \item \textbf{Prepare text.} We normalize Unicode and spacing and
+        lowercase the text. \textit{Issue:} the tokenizer turns
+        \textit{can't} into \textit{can} and loses the negation.
+        \textit{Fix:} we expand negative contractions to \textit{can not}.
+        We keep stop words because words such as \textit{not} and
+        \textit{but} carry sentiment.
+      \item \textbf{TF-IDF features.} We compare unigrams with unigrams plus
+        bigrams, which keep phrases such as \textit{not worth}. The
+        vocabulary is limited to 10,000 terms.
+      \item \textbf{Detect aspects.} Eight logistic regressions
+        \cite{pedregosa2011scikit}, one per aspect, each predict whether the
+        sentence mentions it. \textit{Issue:} rare aspects and uneven
+        sentiments. \textit{Fix:} balanced class weights.
+      \item \textbf{Classify sentiment.} Each aspect has its own three-class
+        logistic regression, trained only on the sentences labeled with that
+        aspect, so it learns that aspect's vocabulary.
+      \item \textbf{Select and refit.} Both feature sets are fitted on
+        training and compared on validation pair micro-F1: 0.561 for
+        unigrams and 0.580 with bigrams. We keep the bigram model and refit
+        both on training plus validation.
+      \item \textbf{Test once.} The test split is used only for the final
+        scores, next to a constant baseline, with 95\% bootstrap intervals
+        from 10,000 resamples.
+      \item \textbf{Demo app.} A Streamlit app splits a review into
+        sentences, shows each pair with the model's confidence and the words
+        behind it, and tallies a CSV file of reviews by aspect.
+    \end{enumerate}
+
+    \begin{figure}
+      \centering
+      \includegraphics[width=0.9\linewidth]{figures/demo.png}
+      \caption{The demo app on a four-sentence review. A dashed outline marks
+        a label the model is unsure about.}
+    \end{figure}
+
+    \textbf{Why this design.} A linear model trains in seconds on a laptop,
+    and each weight is one word's push toward a label, so every prediction
+    can be explained. Neural models score higher but are harder to inspect.
+    \textbf{Reproducible.} The dataset release, its checksums, and
+    scikit-learn 1.7.2 are pinned.
+
+  \end{block}
+
+\end{column}
+
+\separatorcolumn
+
+\begin{column}{\colwidth}
+
+  \begin{block}{Results and findings}
+
+    \begin{table}
+      \centering
+      \small
+      \input{results_table}
+      \caption{Held-out test split of 400 sentences and 901 annotated pairs.
+        Sentiment scores use the annotated aspects. The 95\% bootstrap
+        interval is for the selected model, Uni+bigrams.}
+    \end{table}
+
+    \begin{itemize}
+      \item \textbf{The models learn from the text.} Pair micro-F1 is 0.607,
+        against 0.342 for a baseline that predicts the same three pairs for
+        every sentence.
+      \item \textbf{Finding aspects is easier than judging them.} Of 901
+        annotated pairs, 60\% are right, 23\% get the wrong sentiment, and
+        17\% are missed.
+      \item \textbf{Bigrams make no measurable difference.} The pair micro-F1
+        gap is $-0.1$ points (95\% interval $-2.0$ to $+1.8$).
+      \item \textbf{Opinions leak between aspects.} In \textit{``The
+        appetizers are ok, but the service is slow,''} \textit{is slow}
+        pushes \textbf{food} to negative.
+      \item \textbf{A linear model keeps up with early neural models.}
+        Sentiment accuracy is 70.5\%, beside ATAE-LSTM (70.6\%) and below
+        BERT (78.3\%) \cite{jiang2019challenge}.
+    \end{itemize}
+
+    \begin{figure}
+      \centering
+      \includegraphics[width=0.85\linewidth]{figures/aspect_scores.pdf}
+      \caption{Selected model by aspect. The numbers in parentheses count
+        the annotated test pairs.}
+    \end{figure}
+
+  \end{block}
+
+  \begin{alertblock}{Limits and next steps}
+
+    \begin{itemize}
+      \item \textbf{Narrow test data.} Old New York reviews in English, and
+        every sentence has two or more aspects. Ordinary and local reviews
+        are untested.
+      \item \textbf{A tool for sorting feedback.} About four in ten predicted
+        pairs are wrong, so a person should still read the sentences.
+      \item \textbf{Next steps.} Build sentiment features from the words near
+        each aspect, try BERT, and test on local reviews.
+    \end{itemize}
+
+  \end{alertblock}
 
   \begin{block}{References}
 
