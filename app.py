@@ -248,24 +248,31 @@ def read_table(source):
     """Read the first MAX_REVIEWS rows of a CSV file of reviews as a table of text.
 
     Return the table and whether the file has more rows. The table is None after an error has been shown.
-    Reading stops at the limit, so a large file costs no more than a small one. Files that are not UTF-8 are read
-    as Windows-1252, the encoding Excel uses for plain CSV files.
+    The table's index is each row's position in the file below the header, counting empty rows, so that a review
+    number points at the same row as in a spreadsheet. Reading stops at the limit, so a large file costs no more
+    than a small one. Files that are not UTF-8 are read as Windows-1252, the encoding Excel uses for plain CSV
+    files, and files that start with a UTF-16 byte order mark are read as UTF-16.
     """
     data = source.read_bytes() if isinstance(source, Path) else source.getvalue()
-    for encoding in ("utf-8-sig", "cp1252"):
+    encodings = ("utf-16",) if data[:2] in (b"\xff\xfe", b"\xfe\xff") else ("utf-8-sig", "cp1252")
+    for encoding in encodings:
         # Strict parsing reports a quote that is never closed. The default merges the rest of the file into one review.
         reader = csv.reader(TextIOWrapper(BytesIO(data), encoding=encoding, newline=""), strict=True)
-        rows, more = [], False
+        rows, more, position = [], False, 0
         try:
             for row in reader:
+                if any("\x00" in field for field in row):
+                    raise UnicodeError("NUL characters mean the file was decoded with the wrong encoding.")
+                if rows:
+                    position += 1  # Every row below the header counts, empty or not.
                 if not any(field.strip() for field in row):
                     continue
                 if len(rows) > MAX_REVIEWS:
                     more = True
                     break
-                rows.append((reader.line_num, row))
+                rows.append((reader.line_num, position, row))
             break
-        except UnicodeDecodeError:
+        except UnicodeError:
             continue
         except csv.Error as error:
             st.error(f"This file could not be read as a CSV table. Save it as CSV again and upload it. ({error})")
@@ -276,15 +283,19 @@ def read_table(source):
     if len(rows) < 2:
         st.error("This file needs a header row and at least one review below it. Add them and upload it again.")
         return None, False
-    header = unique_names([name.strip() for name in rows[0][1]])
-    for line, row in rows[1:]:
+    header = unique_names([name.strip() for name in rows[0][2]])
+    for line, _, row in rows[1:]:
         if any(field.strip() for field in row[len(header):]):
             st.error(
                 f"Line {line} has more values than the header row. If a review contains commas, "
                 "put the review in double quotes, then upload the file again."
             )
             return None, False
-    return pd.DataFrame([(row + [""] * len(header))[:len(header)] for _, row in rows[1:]], columns=header), more
+    table = pd.DataFrame(
+        [(row + [""] * len(header))[:len(header)] for _, _, row in rows[1:]], columns=header,
+        index=[position for _, position, _ in rows[1:]],
+    )
+    return table, more
 
 
 def spreadsheet_safe(text):
@@ -322,7 +333,7 @@ def show_many_reviews(bundle):
             "Aspect confidence": label["aspect_confidence"],
             "Sentiment confidence": label["sentiment_confidence"],
         }
-        for number, review in enumerate(results, start=1) for result in review for label in result["labels"]
+        for number, review in zip(table.index, results, strict=True) for result in review for label in result["labels"]
     ]
     if not rows:
         st.info("The model found no aspects in this column. Choose the column that holds the review text.")
@@ -426,6 +437,11 @@ def show_reliability():
 
 def main():
     st.set_page_config(page_title="Restaurant feedback by aspect", layout="wide")
+    if not st.get_option("client.disableDataExport"):
+        # The table's own CSV download and copy skip spreadsheet_safe, so the download button is the only way to
+        # export. The page learns about this setting when a run starts, so the first run starts over.
+        st.set_option("client.disableDataExport", True)
+        st.rerun()
     os.chdir(APP_DIR)  # The training code uses paths relative to the project folder.
     st.html(STYLE)
     bundle = load_model()
