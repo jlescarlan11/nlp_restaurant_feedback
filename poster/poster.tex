@@ -40,6 +40,10 @@
 
 \newcommand{\separatorcolumn}{\begin{column}{\sepwidth}\end{column}}
 
+% The theme starts a block's contents at the bottom edge of its title bar, so
+% a first line of text touches the bar. \belowtitle adds a gap below the bar.
+\newcommand{\belowtitle}{\vspace*{0.8ex}}
+
 % ====================
 % Title
 % ====================
@@ -82,6 +86,7 @@
 
   \begin{block}{Introduction}
 
+    \belowtitle
     A restaurant review often praises one thing and complains about another:
     \textit{the food was great, but the service was slow}. A star rating or a
     single sentiment label averages the two and hides the complaint.
@@ -107,6 +112,7 @@
 
   \begin{block}{NLP task}
 
+    \belowtitle
     We treat the problem as \textbf{aspect-category sentiment analysis} in
     two steps: find which aspects a sentence mentions (multi-label
     classification), then classify the sentiment toward each one.
@@ -128,6 +134,7 @@
 
   \begin{block}{Methodology: dataset}
 
+    \belowtitle
     \textbf{MAMS-ACSA} \cite{jiang2019challenge} holds sentences from New
     York Citysearch restaurant reviews \cite{ganu2009beyond}. Three NLP
     researchers labeled the aspects and their sentiments, and every sentence
@@ -161,6 +168,9 @@
         of sentences but price and ambience in about 10\%.
       \item The paper reports no agreement rate between annotators.
     \end{itemize}
+    % A list ends with space that is not needed at the foot of a column. Taking
+    % it back makes room for the gaps below the three titles above.
+    \vspace*{-1.5ex}
 
   \end{block}
 
@@ -172,6 +182,7 @@
 
   \begin{block}{Methodology: pipeline}
 
+    \belowtitle
     \begin{figure}
       \centering
       \includegraphics[width=\linewidth]{figures/pipeline.pdf}
@@ -235,6 +246,10 @@
 
   \begin{block}{Results and findings}
 
+    % Without this space the table's top rule falls inside the title bar. The
+    % same amount comes off the space below the caption, so the rest of the
+    % column stays where it was.
+    \vspace*{1ex}
     \begin{table}
       \centering
       \small
@@ -243,6 +258,7 @@
         Sentiment scores use the annotated aspects. The 95\% bootstrap
         interval is for the selected model, Uni+bigrams.}
     \end{table}
+    \vspace*{-1ex}
 
     \begin{itemize}
       \item \textbf{The models learn from the text.} Pair micro-F1 is 0.607,
