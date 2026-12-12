@@ -7,7 +7,6 @@ from collections import Counter
 import csv
 from html import escape
 from io import BytesIO, TextIOWrapper
-from itertools import chain, count
 import os
 from pathlib import Path
 from random import Random
@@ -24,6 +23,10 @@ from train_mams import load_splits
 APP_DIR = Path(__file__).resolve().parent
 SAMPLE_FILE = APP_DIR / "demo" / "sample_reviews.csv"
 MAX_REVIEWS = 2000
+MAX_SENTENCES = 20_000
+MAX_SENTENCES_IN_ONE_REVIEW = 200
+MAX_COLUMNS = 200
+MAX_UPLOAD_MB = 20
 MARKS = {"positive": "▲", "neutral": "●", "negative": "▼"}
 NO_ASPECT = '<span class="quiet">No aspect found</span>'
 TABLE_COLUMNS = ("Review", "Aspect", "Sentiment", "Unsure", "Sentence")
@@ -195,7 +198,11 @@ def show_one_review(bundle):
             text = st.text_area("Review", value=EXAMPLES[example], height=170, key=f"review-{example}")
             show_words = st.toggle("Show the words behind each label")
             st.form_submit_button("Read review", type="primary")
-        results = analyze_reviews(bundle, [text])[0]
+        analyzed = analyze_reviews(bundle, [text], max_sentences=MAX_SENTENCES_IN_ONE_REVIEW)
+        if not analyzed:
+            st.error(f"This text has more than {MAX_SENTENCES_IN_ONE_REVIEW} sentences. Paste one review at a time.")
+            return
+        results = analyzed[0]
         if not results:
             st.info("Write a review in the box, then choose Read review.")
             return
@@ -234,12 +241,18 @@ def unique_names(names):
     "Review, Review, Review (2)" would end up with two columns called "Review (2)".
     """
     in_file = {name for name in names if name}
-    unique = []
+    taken, unique, next_copy = set(), [], {}
     for number, name in enumerate(names, start=1):
-        if not name or name in unique:
+        if not name or name in taken:
             base = name or f"Column {number}"
-            choices = chain([] if name else [base], (f"{base} ({copy})" for copy in count(2)))
-            name = next(choice for choice in choices if choice not in in_file and choice not in unique)
+            candidate = None if name else base  # A blank name first tries "Column N" itself.
+            copy = next_copy.get(base, 2)
+            while candidate is None or candidate in in_file or candidate in taken:
+                candidate = f"{base} ({copy})"
+                copy += 1
+            next_copy[base] = copy  # The next repeat of this name starts where this one stopped.
+            name = candidate
+        taken.add(name)
         unique.append(name)
     return unique
 
@@ -267,6 +280,9 @@ def read_table(source):
                     position += 1  # Every row below the header counts, empty or not.
                 if not any(field.strip() for field in row):
                     continue
+                if not rows and len(row) > MAX_COLUMNS:
+                    st.error(f"This file has {len(row):,} columns. The demo reads files with up to {MAX_COLUMNS}.")
+                    return None, False
                 if len(rows) > MAX_REVIEWS:
                     more = True
                     break
@@ -310,7 +326,8 @@ def spreadsheet_safe(text):
 def show_many_reviews(bundle):
     file_side, column_side = st.columns([3, 2], gap="large")
     with file_side:
-        upload = st.file_uploader("CSV file with a header row and one review per row", type="csv")
+        upload = st.file_uploader("CSV file with a header row and one review per row", type="csv",
+                                  max_upload_size=MAX_UPLOAD_MB)
         table, more = read_table(upload if upload is not None else SAMPLE_FILE)
     if table is None:
         return
@@ -320,11 +337,15 @@ def show_many_reviews(bundle):
         column = st.selectbox("Column with the review text", columns, index=columns.index(longest))
         if upload is None:
             st.caption(f"Showing {counted(len(table), 'sample review')} written for this demo. Upload a file to replace them.")
-    reviews = table[column].tolist()
     if more:
         st.warning(f"This file has more than {MAX_REVIEWS:,} rows. The demo reads the first {MAX_REVIEWS:,}.")
 
-    results = analyze_reviews(bundle, reviews)
+    results = analyze_reviews(bundle, table[column].tolist(), max_sentences=MAX_SENTENCES)
+    if len(results) < len(table):
+        if not results:
+            st.error(f"The first review has more than {MAX_SENTENCES:,} sentences, which is more than the demo reads.")
+            return
+        st.warning(f"The demo stops at {MAX_SENTENCES:,} sentences. It read the first {counted(len(results), 'row')}.")
     rows = [
         {
             "Review": number, "Sentence": result["sentence"], "Aspect": label["aspect"],
@@ -333,14 +354,19 @@ def show_many_reviews(bundle):
             "Aspect confidence": label["aspect_confidence"],
             "Sentiment confidence": label["sentiment_confidence"],
         }
-        for number, review in zip(table.index, results, strict=True) for result in review for label in result["labels"]
+        for number, review in zip(table.index, results) for result in review for label in result["labels"]
     ]
     if not rows:
         st.info("The model found no aspects in this column. Choose the column that holds the review text.")
         return
     pairs = pd.DataFrame(rows)
     sentences = sum(len(review) for review in results)
-    st.write(f"{counted(len(reviews), 'review')}, {counted(sentences, 'sentence')}, and {counted(len(pairs), 'label')}.")
+    reviews = sum(bool(review) for review in results)  # A row without a sentence in this column is not a review.
+    summary = f"{counted(reviews, 'review')}, {counted(sentences, 'sentence')}, and {counted(len(pairs), 'label')}."
+    if reviews < len(results):
+        empty = len(results) - reviews
+        summary += f" {counted(empty, 'row')} {'has' if empty == 1 else 'have'} no text in this column."
+    st.write(summary)
     if st.toggle("Leave out labels the model is unsure about"):
         pairs = pairs[~pairs["Unsure"]]
 
@@ -372,7 +398,8 @@ def show_many_reviews(bundle):
             "Unsure": st.column_config.CheckboxColumn(width="small"),
         })
         download = shown.assign(Sentence=shown["Sentence"].map(spreadsheet_safe))
-        st.download_button("Download these rows as CSV", download.to_csv(index=False).encode("utf-8"),
+        # The byte order mark tells Excel that the file is UTF-8. Without it, accents and curly quotes come out wrong.
+        st.download_button("Download these rows as CSV", download.to_csv(index=False).encode("utf-8-sig"),
                            file_name="review_labels.csv", mime="text/csv")
 
 
@@ -400,10 +427,11 @@ def show_reliability():
             for label in predicted:
                 right_by_confidence[is_unsure(label)].append(expected.get(label["aspect"]) == label["sentiment"])
         sure, unsure = right_by_confidence[False], right_by_confidence[True]
-        st.write(
-            f"Labels the model is sure about are right {sum(sure) / len(sure):.0%} of the time. "
-            f"Labels it marks as unsure are right {sum(unsure) / len(unsure):.0%} of the time."
-        )
+        if sure and unsure:
+            st.write(
+                f"Labels the model is sure about are right {sum(sure) / len(sure):.0%} of the time. "
+                f"Labels it marks as unsure are right {sum(unsure) / len(unsure):.0%} of the time."
+            )
         st.caption("TF-IDF and logistic regression trained on MAMS-ACSA restaurant sentences (Jiang et al., 2019).")
     with right:
         st.subheader("Check it against the test sentences")
@@ -412,6 +440,9 @@ def show_reliability():
         if st.button("Show another sentence"):
             st.session_state.draw += 1
         choices = [index for index, result in enumerate(results) if TEST_FILTERS[kind or "Any sentence"](result)]
+        if not choices:
+            st.info("No test sentence fits this choice.")
+            return
         index = Random(f"{kind}-{st.session_state.draw}").choice(choices)
         record, predicted, result = records[index], predictions[index], results[index]
         expected = {label["aspect"]: label["sentiment"] for label in record["labels"]}

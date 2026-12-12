@@ -41,7 +41,7 @@ streamlit run app.py
 The demo opens in the browser and uses the selected model. If the model has not been trained on this computer yet, the app trains it on the first start.
 
 - **One review** splits a review into sentences and marks the aspects in each sentence with their sentiment. A dashed outline marks a label the model is unsure about.
-- **Many reviews** reads a CSV file with one review per row, tallies the labels by aspect, and lets you filter and download them. It starts with the [sample reviews](demo/sample_reviews.csv).
+- **Many reviews** reads a CSV file with one review per row, tallies the labels by aspect, and lets you filter and download them. It starts with the [sample reviews](demo/sample_reviews.csv). It reads the first 2,000 rows of a file of up to 20 MB and stops at 20,000 sentences.
 - **How reliable is it?** shows the test scores and compares the model with the annotations one test sentence at a time.
 
 The first time Streamlit runs on a computer, it may ask for an email address in the terminal. Press Enter to skip it.

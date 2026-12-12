@@ -29,8 +29,9 @@ def load_selected_model():
 def split_sentences(review):
     """Split a review into sentences, the unit the model was trained on.
 
-    A line break always ends a sentence. A period after a title such as "Dr." never does. An ellipsis or
-    an abbreviation such as "p.m." ends a sentence only when a capital letter follows.
+    A line break, an exclamation mark, or a question mark always ends a sentence. A period after a title such as
+    "Dr." never does. An ellipsis or an abbreviation such as "p.m." ends a sentence only when a capital letter
+    follows.
     """
     sentences = []
     for line in review.splitlines():
@@ -38,10 +39,11 @@ def split_sentences(review):
         start = 0
         for match in SENTENCE_BREAK.finditer(line):
             head = line[start:match.start()]
-            last_word = head.rsplit(" ", 1)[-1].lower().strip("\"'“”‘’()[]").rstrip(".!?")
-            may_continue = head.endswith("..") or last_word in ABBREVIATIONS
-            if last_word in TITLES or (may_continue and not line[match.end()].isupper()):
-                continue
+            if head.endswith("."):
+                last_word = head.rsplit(" ", 1)[-1].lower().strip("\"'“”‘’()[]").rstrip(".")
+                may_continue = head.endswith("..") or last_word in ABBREVIATIONS
+                if last_word in TITLES or (may_continue and not line[match.end()].isupper()):
+                    continue
             sentences.append(line[start:match.end()].strip())
             start = match.end()
         sentences.append(line[start:])
@@ -78,9 +80,19 @@ def is_unsure(label):
     return label["aspect_confidence"] < SURE_ASPECT or label["sentiment_confidence"] < SURE_SENTIMENT
 
 
-def analyze_reviews(bundle, reviews):
-    """Split each review into sentences and analyze them. Return one list of sentence results per review."""
-    sentences = [split_sentences(review) for review in reviews]
+def analyze_reviews(bundle, reviews, max_sentences=None):
+    """Split each review into sentences and analyze them. Return one list of sentence results per review.
+
+    With `max_sentences`, stop before the review that would take the total past that number. The result is then
+    shorter than `reviews`.
+    """
+    sentences, total = [], 0
+    for review in reviews:
+        found = split_sentences(review)
+        if max_sentences is not None and total + len(found) > max_sentences:
+            break
+        sentences.append(found)
+        total += len(found)
     labels = iter(analyze_sentences(bundle, [sentence for review in sentences for sentence in review]))
     return [[{"sentence": sentence, "labels": next(labels)} for sentence in review] for review in sentences]
 
