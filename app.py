@@ -6,7 +6,6 @@ Start it from the project folder with `streamlit run app.py`.
 from collections import Counter
 import csv
 from html import escape
-from io import BufferedIOBase, TextIOWrapper
 import os
 from pathlib import Path
 from random import Random
@@ -29,8 +28,8 @@ MAX_SENTENCES_IN_ONE_REVIEW = 200
 MAX_COLUMNS = 200
 MAX_UPLOAD_MB = 20
 LINE_END = re.compile(rb"\r\n?|\n")
-EMPTY_ROW_CHARACTERS = ' \t\r\n,"'
-ROW_CONTENT = re.compile(rb'[^\s,"\x00]')  # NUL is in the list because UTF-16 pads plain characters with it.
+ROW_CONTENT = re.compile(rb'[^\s,"]')
+UTF8_MARK, UTF16_MARKS = b"\xef\xbb\xbf", (b"\xff\xfe", b"\xfe\xff")
 MARKS = {"positive": "▲", "neutral": "●", "negative": "▼"}
 NO_ASPECT = '<span class="quiet">No aspect found</span>'
 TABLE_COLUMNS = ("Review", "Aspect", "Sentiment", "Unsure", "Sentence")
@@ -265,39 +264,29 @@ def unique_names(names):
     return unique
 
 
-class LineByLine(BufferedIOBase):
-    """Hand the bytes of a file to a text decoder one line per read.
+class DecodedLines:
+    """Iterate over the lines of encoded text, with their line ends, decoding each line only when it is asked for.
 
-    A decoder that reads whole blocks decodes rows that are never used. A byte it cannot decode in such a row,
-    past the row limit, would then change how the rows before it are read.
+    Nothing past the line being read is looked at. A byte that cannot be decoded therefore matters only once its
+    own line is read, and never for rows before it. The text has to be in an encoding that writes line ends as
+    single bytes, which holds for UTF-8 and Windows-1252.
     """
 
-    def __init__(self, data):
-        self.data, self.position = data, 0
+    def __init__(self, data, encoding):
+        self.data, self.encoding = data, encoding
+        self.position = len(UTF8_MARK) if data.startswith(UTF8_MARK) else 0
 
-    def readable(self):
-        return True
+    def __iter__(self):
+        return self
 
-    def read1(self, size=-1):
+    def __next__(self):
+        if self.position >= len(self.data):
+            raise StopIteration
         match = LINE_END.search(self.data, self.position)
         end = match.end() if match else len(self.data)
-        if size is not None and size >= 0:
-            end = min(end, self.position + size)
-        chunk = self.data[self.position:end]
+        line = self.data[self.position:end].decode(self.encoding)
         self.position = end
-        return chunk
-
-    read = read1
-
-
-def more_rows(stream, lines):
-    """Say whether anything but empty rows follows the rows read so far. Text that cannot be decoded counts."""
-    try:
-        if stream.readline().strip(EMPTY_ROW_CHARACTERS):
-            return True
-    except UnicodeError:
-        return True
-    return ROW_CONTENT.search(lines.data, lines.position) is not None
+        return line
 
 
 def read_table(source):
@@ -306,17 +295,18 @@ def read_table(source):
     Return the table and whether the file has more rows. The table is None after an error has been shown.
     The header is the first row that has text or a comma, so a header without names gets "Column N" names.
     The table's index is each row's position in the file below the header, counting empty rows, so that a review
-    number points at the same row as in a spreadsheet. Reading stops at the limit, so a large file costs no more
-    than a small one. Files that are not UTF-8 are read as Windows-1252, the encoding Excel uses for plain CSV
-    files, and files that start with a UTF-16 byte order mark are read as UTF-16.
+    number points at the same row as in a spreadsheet. Reading stops at the limit, and nothing past it is decoded
+    or parsed, so a large file costs no more than a small one and its later rows cannot affect the rows that are
+    read. Files that are not UTF-8 are read as Windows-1252, the encoding Excel uses for plain CSV files.
     """
     data = source.read_bytes() if isinstance(source, Path) else source.getvalue()
-    encodings = ("utf-16",) if data[:2] in (b"\xff\xfe", b"\xfe\xff") else ("utf-8-sig", "cp1252")
-    for encoding in encodings:
+    if data.startswith(UTF16_MARKS):
+        st.error("This file is saved as UTF-16 or UTF-32 text. Save it as CSV with UTF-8 encoding and upload it again.")
+        return None, False
+    for encoding in ("utf-8", "cp1252"):
         # Strict parsing reports a quote that is never closed. The default merges the rest of the file into one review.
-        lines = LineByLine(data)
-        stream = TextIOWrapper(lines, encoding=encoding, newline="")
-        reader = csv.reader(stream, strict=True)
+        lines = DecodedLines(data, encoding)
+        reader = csv.reader(lines, strict=True)
         rows, more, position = [], False, 0
         try:
             for row in reader:
@@ -334,8 +324,8 @@ def read_table(source):
                     return None, False
                 rows.append((reader.line_num, position, row))
                 if len(rows) > MAX_REVIEWS:
-                    # Stop here without parsing further, so a broken row past the limit cannot fail the file.
-                    more = more_rows(stream, lines)
+                    # Stop here without reading further, so a broken row past the limit cannot fail the file.
+                    more = ROW_CONTENT.search(data, lines.position) is not None
                     break
             break
         except UnicodeError:
@@ -371,6 +361,16 @@ def spreadsheet_safe(text):
     A leading apostrophe makes them show the cell as plain text.
     """
     return "'" + text if text.lstrip(" ").startswith(("=", "+", "-", "@", "\t", "\r")) else text
+
+
+def labels_csv(labels):
+    """Write a table of labels as a CSV file for a spreadsheet.
+
+    Sentences are made safe against formulas. The byte order mark at the start tells Excel that the file is UTF-8.
+    Without it, accents and curly quotes come out wrong there.
+    """
+    safe = labels.assign(Sentence=labels["Sentence"].map(spreadsheet_safe))
+    return safe.to_csv(index=False).encode("utf-8-sig")
 
 
 def show_many_reviews(bundle):
@@ -447,9 +447,7 @@ def show_many_reviews(bundle):
             "Sentence": st.column_config.TextColumn(width="large"),
             "Unsure": st.column_config.CheckboxColumn(width="small"),
         })
-        download = shown.assign(Sentence=shown["Sentence"].map(spreadsheet_safe))
-        # The byte order mark tells Excel that the file is UTF-8. Without it, accents and curly quotes come out wrong.
-        st.download_button("Download these rows as CSV", download.to_csv(index=False).encode("utf-8-sig"),
+        st.download_button("Download these rows as CSV", labels_csv(shown),
                            file_name="review_labels.csv", mime="text/csv")
 
 

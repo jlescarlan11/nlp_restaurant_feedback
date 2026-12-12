@@ -1,5 +1,6 @@
 """Analyze restaurant reviews sentence by sentence with the trained MAMS-ACSA model."""
 
+from itertools import islice
 import re
 
 import train_mams
@@ -12,6 +13,7 @@ WEB_ADDRESS = re.compile(r"://|www\.|@")
 TITLES = {"mr", "mrs", "ms", "dr", "prof", "st", "vs", "e.g", "i.e"}
 ABBREVIATIONS = {"etc", "a.m", "p.m", "approx", "min", "mins", "hr", "hrs", "jr", "sr"}
 WORD_WINDOW = 60  # The splitter reads at most this many characters of the word on each side of a mark.
+LINE = re.compile(r"[^\n\r\v\f\x1c-\x1e\x85\u2028\u2029]+")  # The characters that `str.splitlines` breaks at.
 SURE_ASPECT, SURE_SENTIMENT = 0.6, 0.5
 
 
@@ -41,23 +43,27 @@ def split_sentences(review):
     end a sentence early. Each mark is judged from the characters next to it and at most WORD_WINDOW characters of
     its word, so the time grows in step with the length of the text.
     """
-    sentences = []
-    for line in review.splitlines():
-        line = " ".join(line.split())
-        start = 0
-        for match in SENTENCE_END.finditer(line):
+    return list(iter_sentences(review))
+
+
+def iter_sentences(review):
+    """Yield the sentences of a review one at a time, by the rules of `split_sentences`.
+
+    The review is read in place, so a caller that needs only the first few sentences can stop early and the rest
+    of the review is neither copied nor split.
+    """
+    for found in LINE.finditer(review):
+        start, line_end = found.span()
+        for match in SENTENCE_END.finditer(review, start, line_end):
             end, resume = match.start(), match.end()  # The mark is the character before `end`.
-            period, following = line[end - 1] in ".…", line[resume:resume + 1]
-            spaced = line[resume - 1] == " "
+            period, following = review[end - 1] in ".…", review[resume:min(resume + 1, line_end)]
+            spaced = review[resume - 1].isspace()
             if not spaced and not following.isupper():
                 continue
             if period or not spaced:
-                word_start = max(start, end - WORD_WINDOW)
-                word_start = max(word_start, line.rfind(" ", word_start, end) + 1)
-                before = line[word_start:end]  # The word up to and including the mark.
+                before = review[max(start, end - WORD_WINDOW):end].split()[-1]  # The word up to and including the mark.
             if not spaced:
-                space = line.find(" ", resume, resume + WORD_WINDOW)
-                word = before + line[end:space if space >= 0 else resume + WORD_WINDOW]
+                word = before + review[end:min(resume + WORD_WINDOW, line_end)].split(None, 1)[0]
                 after_capital_or_digit = period and not before.rstrip(".…")[-1:].islower()
                 if after_capital_or_digit or WEB_ADDRESS.search(word):
                     continue
@@ -67,10 +73,13 @@ def split_sentences(review):
                 numbered = last_word == "no" and following.isdigit()
                 if last_word in TITLES or numbered or (may_continue and not following.isupper()):
                     continue
-            sentences.append(line[start:resume].strip())
+            sentence = " ".join(review[start:resume].split())
             start = resume
-        sentences.append(line[start:])
-    return [sentence for sentence in sentences if any(character.isalnum() for character in sentence)]
+            if any(character.isalnum() for character in sentence):
+                yield sentence
+        sentence = " ".join(review[start:line_end].split())
+        if any(character.isalnum() for character in sentence):
+            yield sentence
 
 
 def analyze_sentences(bundle, sentences):
@@ -107,13 +116,16 @@ def analyze_reviews(bundle, reviews, max_sentences=None):
     """Split each review into sentences and analyze them. Return one list of sentence results per review.
 
     With `max_sentences`, stop before the review that would take the total past that number. The result is then
-    shorter than `reviews`.
+    shorter than `reviews`. Splitting stops one sentence past the limit, so an oversized review is not split in full.
     """
     sentences, total = [], 0
     for review in reviews:
-        found = split_sentences(review)
-        if max_sentences is not None and total + len(found) > max_sentences:
-            break
+        if max_sentences is None:
+            found = split_sentences(review)
+        else:
+            found = list(islice(iter_sentences(review), max_sentences - total + 1))
+            if total + len(found) > max_sentences:
+                break
         sentences.append(found)
         total += len(found)
     labels = iter(analyze_sentences(bundle, [sentence for review in sentences for sentence in review]))
