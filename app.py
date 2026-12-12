@@ -5,7 +5,9 @@ Start it from the project folder with `streamlit run app.py`.
 
 from collections import Counter
 import csv
+import hashlib
 from html import escape
+import json
 import os
 from pathlib import Path
 from random import Random
@@ -33,6 +35,7 @@ UTF8_MARK, UTF16_MARKS = b"\xef\xbb\xbf", (b"\xff\xfe", b"\xfe\xff")
 MARKS = {"positive": "▲", "neutral": "●", "negative": "▼"}
 NO_ASPECT = '<span class="quiet">No aspect found</span>'
 TABLE_COLUMNS = ("Review", "Aspect", "Sentiment", "Unsure", "Sentence")
+LABEL_COLUMNS = ("Review", "Sentence", "Aspect", "Sentiment", "Unsure", "Aspect confidence", "Sentiment confidence")
 EXAMPLES = {
     "A dinner with praise and complaints": (
         "We waited almost forty minutes for a table even with a reservation, and the hostess never apologized. "
@@ -123,7 +126,33 @@ STYLE = """
 
 @st.cache_resource(show_spinner="Loading the model. The first start also trains it, which takes a few seconds.")
 def load_model():
-    return load_selected_model()[0]
+    """Load the selected model and a short name for it. The name changes when the data or the training does."""
+    bundle, training_run = load_selected_model()
+    return bundle, hashlib.sha256(json.dumps(training_run, sort_keys=True).encode()).hexdigest()[:16]
+
+
+@st.cache_data(max_entries=4, show_spinner="Reading the reviews.")
+def label_reviews(reviews, positions, model_name):
+    """Run the model on one column of reviews. Return a table with one row per label, and three counts.
+
+    Streamlit keeps the result for the same reviews, row numbers, and model, so choosing a filter or working in
+    another tab does not run the model again. The model's name is passed only so that a new model gets new results.
+    The counts are the rows read before the sentence limit, the rows among them that hold a sentence, and the
+    sentences.
+    """
+    results = analyze_reviews(load_model()[0], reviews, max_sentences=MAX_SENTENCES)
+    rows = [
+        {
+            "Review": number, "Sentence": result["sentence"], "Aspect": label["aspect"],
+            "Sentiment": label["sentiment"], "Unsure": is_unsure(label),
+            # Not rounded, so the downloaded values agree with the Unsure column at its cutoffs.
+            "Aspect confidence": label["aspect_confidence"],
+            "Sentiment confidence": label["sentiment_confidence"],
+        }
+        for number, review in zip(positions, results) for result in review for label in result["labels"]
+    ]
+    labels = pd.DataFrame(rows, columns=LABEL_COLUMNS)
+    return labels, len(results), sum(bool(review) for review in results), sum(len(review) for review in results)
 
 
 @st.cache_data(show_spinner="Scoring the model on the test sentences.")
@@ -373,11 +402,12 @@ def labels_csv(labels):
     return safe.to_csv(index=False).encode("utf-8-sig")
 
 
-def show_many_reviews(bundle):
+def show_many_reviews(model_name):
     file_side, column_side = st.columns([3, 2], gap="large")
     with file_side:
         upload = st.file_uploader("CSV file with a header row and one review per row", type="csv",
                                   max_upload_size=MAX_UPLOAD_MB)
+        # Reading is not kept between runs. It stops at the row limit, which takes less time than comparing files.
         table, more = read_table(upload if upload is not None else SAMPLE_FILE)
     if table is None:
         return
@@ -390,31 +420,18 @@ def show_many_reviews(bundle):
     if more:
         st.warning(f"This file has more than {MAX_REVIEWS:,} rows. The demo reads the first {MAX_REVIEWS:,}.")
 
-    results = analyze_reviews(bundle, table[column].tolist(), max_sentences=MAX_SENTENCES)
-    if len(results) < len(table):
-        if not results:
+    pairs, read, reviews, sentences = label_reviews(tuple(table[column]), tuple(table.index.tolist()), model_name)
+    if read < len(table):
+        if not read:
             st.error(f"The first review has more than {MAX_SENTENCES:,} sentences, which is more than the demo reads.")
             return
-        st.warning(f"The demo stops at {MAX_SENTENCES:,} sentences. It read the first {counted(len(results), 'row')}.")
-    rows = [
-        {
-            "Review": number, "Sentence": result["sentence"], "Aspect": label["aspect"],
-            "Sentiment": label["sentiment"], "Unsure": is_unsure(label),
-            # Not rounded, so the downloaded values agree with the Unsure column at its cutoffs.
-            "Aspect confidence": label["aspect_confidence"],
-            "Sentiment confidence": label["sentiment_confidence"],
-        }
-        for number, review in zip(table.index, results) for result in review for label in result["labels"]
-    ]
-    if not rows:
+        st.warning(f"The demo stops at {MAX_SENTENCES:,} sentences. It read the first {counted(read, 'row')}.")
+    if pairs.empty:
         st.info("The model found no aspects in this column. Choose the column that holds the review text.")
         return
-    pairs = pd.DataFrame(rows)
-    sentences = sum(len(review) for review in results)
-    reviews = sum(bool(review) for review in results)  # A row without a sentence in this column is not a review.
     summary = f"{counted(reviews, 'review')}, {counted(sentences, 'sentence')}, and {counted(len(pairs), 'label')}."
-    if reviews < len(results):
-        empty = len(results) - reviews
+    if reviews < read:  # A row without a sentence in this column is not a review.
+        empty = read - reviews
         summary += f" {counted(empty, 'row')} {'has' if empty == 1 else 'have'} no text in this column."
     st.write(summary)
     if st.toggle("Leave out labels the model is unsure about"):
@@ -523,7 +540,7 @@ def main():
         st.rerun()
     os.chdir(APP_DIR)  # The training code uses paths relative to the project folder.
     st.html(STYLE)
-    bundle = load_model()
+    bundle, model_name = load_model()
     st.title("Restaurant feedback by aspect")
     st.write(
         "A star rating hides what a guest liked and what went wrong. This demo reads a review one sentence at a time "
@@ -533,7 +550,7 @@ def main():
     with one_review:
         show_one_review(bundle)
     with many_reviews:
-        show_many_reviews(bundle)
+        show_many_reviews(model_name)
     with reliability:
         show_reliability()
 
