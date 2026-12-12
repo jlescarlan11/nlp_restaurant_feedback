@@ -9,10 +9,11 @@ from parse_semeval import MAMS_ASPECTS
 from train_mams import ASPECT_THRESHOLD, load_splits, prepare_model_text
 
 
-SENTENCE_END = re.compile(r"""(?<=[.!?])["'”’)\]]*(?:\s+|(?=\S))""")
+SENTENCE_END = re.compile(r"""(?<=[.!?…])["'”’)\]]*(?:\s+|(?=\S))""")
 WEB_ADDRESS = re.compile(r"://|www\.|@")
-TITLES = {"mr", "mrs", "ms", "dr", "st", "vs", "e.g", "i.e"}
-ABBREVIATIONS = {"etc", "a.m", "p.m"}
+TITLES = {"mr", "mrs", "ms", "dr", "prof", "st", "vs", "e.g", "i.e"}
+ABBREVIATIONS = {"etc", "a.m", "p.m", "approx", "min", "mins", "hr", "hrs", "jr", "sr"}
+WORD_WINDOW = 60  # The splitter reads at most this many characters of the word on each side of a mark.
 SURE_ASPECT, SURE_SENTIMENT = 0.6, 0.5
 
 
@@ -31,31 +32,45 @@ def split_sentences(review):
     """Split a review into sentences, the unit the model was trained on.
 
     A line break always ends a sentence. So does a period, an exclamation mark, or a question mark that a space
-    follows, with two exceptions for the period: after a title such as "Dr." it never ends a sentence, and after an
-    ellipsis or an abbreviation such as "p.m." it does so only when a capital letter follows.
+    follows, with these exceptions for the period: after a title such as "Dr." and in "No. 5" it never ends a
+    sentence, and after an ellipsis or an abbreviation such as "p.m." it does so only when a capital letter follows.
 
     People also leave the space out, as in "Great food!Terrible service." There the mark ends a sentence only when
     a capital letter follows it. A period must also follow a lowercase letter, and the word must not be a web or
     email address, which keeps "U.S.A", "3.5", and "www.Example.com" whole.
+
+    These are rules of thumb. The lists of titles and abbreviations are short, so an unusual abbreviation can still
+    end a sentence early. Each mark is judged from the characters next to it and at most WORD_WINDOW characters of
+    its word, so the time grows in step with the length of the text.
     """
     sentences = []
     for line in review.splitlines():
         line = " ".join(line.split())
         start = 0
         for match in SENTENCE_END.finditer(line):
-            head, following = line[start:match.start()], line[match.end():match.end() + 1]
-            if not match.group().endswith(" "):  # No space after the mark.
-                word = head.rsplit(" ", 1)[-1] + line[match.start():].split(" ", 1)[0]
-                after_capital_or_digit = head.endswith(".") and not head.rstrip(".")[-1:].islower()
-                if not following.isupper() or after_capital_or_digit or WEB_ADDRESS.search(word):
+            end, resume = match.start(), match.end()  # The mark is the character before `end`.
+            period, following = line[end - 1] in ".…", line[resume:resume + 1]
+            spaced = line[resume - 1] == " "
+            if not spaced and not following.isupper():
+                continue
+            if period or not spaced:
+                word_start = max(start, end - WORD_WINDOW)
+                word_start = max(word_start, line.rfind(" ", word_start, end) + 1)
+                before = line[word_start:end]  # The word up to and including the mark.
+            if not spaced:
+                space = line.find(" ", resume, resume + WORD_WINDOW)
+                word = before + line[end:space if space >= 0 else resume + WORD_WINDOW]
+                after_capital_or_digit = period and not before.rstrip(".…")[-1:].islower()
+                if after_capital_or_digit or WEB_ADDRESS.search(word):
                     continue
-            if head.endswith("."):
-                last_word = head.rsplit(" ", 1)[-1].lower().strip("\"'“”‘’()[]").rstrip(".")
-                may_continue = head.endswith("..") or last_word in ABBREVIATIONS
-                if last_word in TITLES or (may_continue and not following.isupper()):
+            if period:
+                last_word = before.lower().strip("\"'“”‘’()[]").rstrip(".…")
+                may_continue = before.endswith(("..", "…")) or last_word in ABBREVIATIONS
+                numbered = last_word == "no" and following.isdigit()
+                if last_word in TITLES or numbered or (may_continue and not following.isupper()):
                     continue
-            sentences.append(line[start:match.end()].strip())
-            start = match.end()
+            sentences.append(line[start:resume].strip())
+            start = resume
         sentences.append(line[start:])
     return [sentence for sentence in sentences if any(character.isalnum() for character in sentence)]
 

@@ -257,6 +257,14 @@ def unique_names(names):
     return unique
 
 
+def rest_has_rows(stream):
+    """Say whether the rest of a text stream holds more than empty rows. Text that cannot be decoded counts."""
+    try:
+        return any(line.strip(' \t\r\n,"') for line in stream)
+    except UnicodeError:
+        return True
+
+
 def read_table(source):
     """Read the first MAX_REVIEWS rows of a CSV file of reviews as a table of text.
 
@@ -271,7 +279,8 @@ def read_table(source):
     encodings = ("utf-16",) if data[:2] in (b"\xff\xfe", b"\xfe\xff") else ("utf-8-sig", "cp1252")
     for encoding in encodings:
         # Strict parsing reports a quote that is never closed. The default merges the rest of the file into one review.
-        reader = csv.reader(TextIOWrapper(BytesIO(data), encoding=encoding, newline=""), strict=True)
+        stream = TextIOWrapper(BytesIO(data), encoding=encoding, newline="")
+        reader = csv.reader(stream, strict=True)
         rows, more, position = [], False, 0
         try:
             for row in reader:
@@ -287,10 +296,11 @@ def read_table(source):
                 if not rows and len(row) > MAX_COLUMNS:
                     st.error(f"This file has {len(row):,} columns. The demo reads files with up to {MAX_COLUMNS}.")
                     return None, False
-                if len(rows) > MAX_REVIEWS:
-                    more = True
-                    break
                 rows.append((reader.line_num, position, row))
+                if len(rows) > MAX_REVIEWS:
+                    # Stop here without parsing further, so a broken row past the limit cannot fail the file.
+                    more = rest_has_rows(stream)
+                    break
             break
         except UnicodeError:
             continue
