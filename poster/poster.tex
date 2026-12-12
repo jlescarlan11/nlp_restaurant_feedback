@@ -221,7 +221,7 @@
 
     \textbf{Why this design.} A linear model trains in seconds on a laptop,
     and each weight is one word's push toward a label, so every prediction
-    can be explained. Neural models score higher but are harder to inspect.
+    can be explained. BERT-based models score higher but are harder to inspect.
     \textbf{Reproducible.} The dataset release, its checksums, and
     scikit-learn 1.7.2 are pinned.
 
@@ -256,14 +256,15 @@
       \item \textbf{Opinions leak between aspects.} In \textit{``The
         appetizers are ok, but the service is slow,''} \textit{is slow}
         pushes \textbf{food} to negative.
-      \item \textbf{A linear model keeps up with early neural models.}
-        Sentiment accuracy is 70.5\%, beside ATAE-LSTM (70.6\%) and below
-        BERT (78.3\%) \cite{jiang2019challenge}.
+      \item \textbf{Published scores give context only.} Our 70.5\%
+        sentiment accuracy comes from one fit on training plus validation.
+        Jiang et al.\ \cite{jiang2019challenge} report five-run means of
+        70.6\% for ATAE-LSTM and 78.3\% for BERT, tuned on validation.
     \end{itemize}
 
     \begin{figure}
       \centering
-      \includegraphics[width=0.85\linewidth]{figures/aspect_scores.pdf}
+      \includegraphics[width=0.75\linewidth]{figures/aspect_scores.pdf}
       \caption{Selected model by aspect. The numbers in parentheses count
         the annotated test pairs.}
     \end{figure}
